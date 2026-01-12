@@ -21,6 +21,8 @@ import { useSubscriptions } from '../hooks/useSubscriptions';
 import { useAuth } from '../hooks/useAuth';
 import { COLORS, SPACING, BORDER_RADIUS, SHADOWS } from '../theme/colors';
 import { Subscription } from '../types';
+import { sendTestNotification, scheduleAllNotifications } from '../services/notificationService';
+import { Alert } from 'react-native';
 
 interface DashboardScreenProps {
   navigation?: any;
@@ -95,6 +97,22 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     deleteSubscription(id);
   };
 
+  const handleTestNotifications = async () => {
+    if (activeSubscriptions.length === 0) {
+      Alert.alert('Aucun abonnement', 'Ajoutez un abonnement actif pour tester les notifications');
+      return;
+    }
+    
+    // Envoyer une notification de test avec le premier abonnement
+    await sendTestNotification(activeSubscriptions[0]);
+    Alert.alert('✅ Notification de test', 'Une notification sera envoyée dans 2 secondes');
+  };
+
+  const handleCheckNotifications = async () => {
+    await scheduleAllNotifications(activeSubscriptions);
+    Alert.alert('✅ Vérification', 'Notifications planifiées pour les abonnements expirant dans 1 jour');
+  };
+
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
       <Text style={styles.emptyIcon}>📋</Text>
@@ -131,14 +149,19 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               <Text style={styles.headerSubtitle}>Tableau de bord</Text>
             </View>
           </View>
-          <TouchableOpacity onPress={logout} style={styles.logoutButton}>
-            <LinearGradient
-              colors={['rgba(139, 92, 246, 0.2)', 'rgba(139, 92, 246, 0.1)']}
-              style={styles.logoutGradient}
-            >
-              <Ionicons name="exit-outline" size={20} color={COLORS.accent} />
-            </LinearGradient>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity onPress={handleCheckNotifications} style={styles.notifButton}>
+              <Ionicons name="notifications-outline" size={20} color={COLORS.accent} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={logout} style={styles.logoutButton}>
+              <LinearGradient
+                colors={['rgba(139, 92, 246, 0.2)', 'rgba(139, 92, 246, 0.1)']}
+                style={styles.logoutGradient}
+              >
+                <Ionicons name="exit-outline" size={20} color={COLORS.accent} />
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {user?.email && (
@@ -267,6 +290,18 @@ const styles = StyleSheet.create({
     color: COLORS.text.tertiary,
     fontWeight: '500',
     marginTop: 2,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  notifButton: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.3)',
   },
   logoutButton: {
     borderRadius: BORDER_RADIUS.md,

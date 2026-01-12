@@ -40,7 +40,7 @@ export const initNotifications = async () => {
   return true;
 };
 
-const REMINDER_OFFSET_DAYS = 2;
+const REMINDER_OFFSET_DAYS = 1; // Notifier 1 jour avant l'expiration
 
 const computeReminderDate = (nextPaymentDate: Date) => {
   const reminderDate = new Date(nextPaymentDate);
@@ -70,14 +70,21 @@ export const schedulePaymentReminder = async (subscription: Subscription) => {
 
   const trigger: Notifications.NotificationTriggerInput =
     Platform.OS === 'android'
-      ? { seconds: triggerSeconds, channelId: 'payments' }
-      : { date: reminderDate };
+      ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: triggerSeconds, channelId: 'payments' }
+      : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminderDate };
 
   const id = await Notifications.scheduleNotificationAsync({
     content: {
-      title: `Prélèvement bientôt - ${subscription.name}`,
-      body: `${subscription.amount.toFixed(2)} ${subscription.currency} le ${nextDate.toLocaleDateString('fr-FR')}`,
+      title: `⚠️ ${subscription.name} expire demain !`,
+      body: `Paiement de ${subscription.amount.toFixed(2)} ${subscription.currency} le ${nextDate.toLocaleDateString('fr-FR')}`,
       sound: true,
+      data: {
+        subscriptionId: subscription.id,
+        subscriptionName: subscription.name,
+        amount: subscription.amount,
+        currency: subscription.currency,
+        nextPaymentDate: subscription.nextPaymentDate,
+      },
     },
     trigger,
   });
@@ -99,4 +106,68 @@ export const rescheduleForSubscription = async (subscription: Subscription) => {
   if (Platform.OS === 'web') return undefined;
   await cancelNotification(subscription.notificationId);
   return schedulePaymentReminder(subscription);
+};
+
+/**
+ * Planifier les notifications pour tous les abonnements actifs
+ * À appeler au démarrage et périodiquement
+ */
+export const scheduleAllNotifications = async (subscriptions: Subscription[]) => {
+  if (Platform.OS === 'web') return;
+  
+  console.log(`[Notifications] Planification pour ${subscriptions.length} abonnements`);
+  
+  const now = new Date();
+  const oneDayFromNow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  
+  for (const sub of subscriptions) {
+    if (!sub.nextPaymentDate) continue;
+    
+    const nextDate = new Date(sub.nextPaymentDate);
+    const daysUntilExpiry = Math.ceil((nextDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    
+    // Planifier notification si expire dans 1 jour ou moins (et pas déjà expiré)
+    if (daysUntilExpiry === 1) {
+      console.log(`[Notifications] ${sub.name} expire dans ${daysUntilExpiry} jour(s) - planification`);
+      
+      // Annuler l'ancienne notification si elle existe
+      if (sub.notificationId) {
+        await cancelNotification(sub.notificationId);
+      }
+      
+      // Planifier nouvelle notification
+      await schedulePaymentReminder(sub);
+    } else if (daysUntilExpiry > 1) {
+      console.log(`[Notifications] ${sub.name} expire dans ${daysUntilExpiry} jours - pas encore`);
+    } else {
+      console.log(`[Notifications] ${sub.name} déjà expiré - ignoré`);
+    }
+  }
+};
+
+/**
+ * Envoyer une notification de test immédiatement
+ */
+export const sendTestNotification = async (subscription: Subscription) => {
+  if (Platform.OS === 'web') return;
+  
+  const trigger: Notifications.NotificationTriggerInput =
+    Platform.OS === 'android'
+      ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: 'payments' }
+      : { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2 };
+
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: `🔔 Test - ${subscription.name}`,
+      body: `Notification de test pour ${subscription.amount.toFixed(2)} ${subscription.currency}`,
+      sound: true,
+      data: {
+        subscriptionId: subscription.id,
+        test: true,
+      },
+    },
+    trigger,
+  });
+  
+  console.log('[Notifications] Notification de test envoyée dans 2 secondes');
 };

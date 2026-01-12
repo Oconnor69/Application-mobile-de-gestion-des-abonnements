@@ -12,6 +12,7 @@ import {
   schedulePaymentReminder,
   cancelNotification,
   rescheduleForSubscription,
+  scheduleAllNotifications,
 } from '../services/notificationService';
 
 export const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
@@ -26,6 +27,16 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     initNotifications();
     if (user) {
       loadSubscriptions();
+      
+      // Vérifier les notifications toutes les heures
+      const notificationInterval = setInterval(() => {
+        console.log('[Subz] Vérification périodique des notifications');
+        if (subscriptions.length > 0) {
+          scheduleAllNotifications(subscriptions.filter(sub => sub.isActive));
+        }
+      }, 60 * 60 * 1000); // 1 heure
+      
+      return () => clearInterval(notificationInterval);
     } else {
       // Nettoyer les abonnements quand l'utilisateur se déconnecte
       setSubscriptions([]);
@@ -63,21 +74,10 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
 
       console.log('[Subz] Loaded', subs.length, 'subscriptions from MongoDB');
 
-      // Planifier les notifications pour les abonnements actifs
-      const withNotifications = await Promise.all(
-        subs.map(async (sub) => {
-          if (!sub.isActive || !sub.nextPaymentDate) return sub;
-          try {
-            const notificationId = await schedulePaymentReminder(sub);
-            return { ...sub, notificationId };
-          } catch (err) {
-            console.warn('Notification scheduling failed:', err);
-            return sub;
-          }
-        })
-      );
-
-      setSubscriptions(withNotifications);
+      setSubscriptions(subs);
+      
+      // Planifier les notifications pour tous les abonnements actifs
+      await scheduleAllNotifications(subs.filter(sub => sub.isActive));
     } catch (error) {
       console.error('[Subz] Error loading subscriptions:', error);
       setSubscriptions([]);
